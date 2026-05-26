@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomo — Focus Timer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Fraunces:ital,wght@0,300;0,700;1,300&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #0f0f0e;
+      --surface:    #191917;
+      --border:     #2a2a27;
+      --text:       #e8e4dc;
+      --muted:      #6b6860;
+      --focus-clr:  #e8c56a;
+      --break-clr:  #6ab5a8;
+      --danger:     #e87a6a;
+      --radius:     16px;
+      --font-mono:  'DM Mono', monospace;
+      --font-serif: 'Fraunces', serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+      gap: 0;
+    }
+
+    /* ── Header ── */
+    header {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 2.5rem;
+    }
+    header h1 {
+      font-family: var(--font-serif);
+      font-weight: 300;
+      font-size: 1.6rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    header span {
+      font-size: 0.7rem;
+      color: var(--muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    /* ── Mode tabs ── */
+    .mode-tabs {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 2rem;
+    }
+    .mode-tab {
+      flex: 1;
+      padding: 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .mode-tab.active[data-mode="focus"] {
+      background: color-mix(in srgb, var(--focus-clr) 12%, transparent);
+      border-color: var(--focus-clr);
+      color: var(--focus-clr);
+    }
+    .mode-tab.active[data-mode="break"] {
+      background: color-mix(in srgb, var(--break-clr) 12%, transparent);
+      border-color: var(--break-clr);
+      color: var(--break-clr);
+    }
+
+    /* ── Timer card ── */
+    .timer-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2.5rem 2rem 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.4s ease;
+    }
+    .timer-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--accent-bar, var(--focus-clr));
+      transform: scaleX(var(--progress, 1));
+      transform-origin: left;
+      transition: transform 1s linear, background 0.4s ease;
+    }
+    .timer-card.break-mode { border-color: color-mix(in srgb, var(--break-clr) 30%, var(--border)); }
+    .timer-card.break-mode::before { --accent-bar: var(--break-clr); }
+    .timer-card.paused { opacity: 0.85; }
+
+    /* ── Countdown display ── */
+    .countdown {
+      font-family: var(--font-serif);
+      font-size: clamp(4.5rem, 18vw, 7rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: var(--display-clr, var(--focus-clr));
+      transition: color 0.4s ease;
+      position: relative;
+      user-select: none;
+    }
+    .countdown.break-mode { --display-clr: var(--break-clr); }
+    .countdown.pulse {
+      animation: pulse-once 0.3s ease;
+    }
+    @keyframes pulse-once {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    /* ── Session label ── */
+    .session-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: -1.2rem;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.65rem 1.5rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: #252522; border-color: #3a3a37; }
+    .btn:focus-visible { outline: 2px solid var(--focus-clr); outline-offset: 2px; }
+    .btn:active { transform: scale(0.97); }
+    .btn.primary {
+      background: var(--focus-clr);
+      border-color: var(--focus-clr);
+      color: #0f0f0e;
+      font-weight: 500;
+      min-width: 110px;
+    }
+    .btn.primary.break-mode {
+      background: var(--break-clr);
+      border-color: var(--break-clr);
+    }
+    .btn.primary:hover { filter: brightness(1.1); }
+    .btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* ── Settings row ── */
+    .settings {
+      width: 100%;
+      display: flex;
+      gap: 0.75rem;
+    }
+    .setting-field {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .setting-field label {
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .setting-field input[type="number"] {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      text-align: center;
+      appearance: textfield;
+      -moz-appearance: textfield;
+      transition: border-color 0.15s;
+    }
+    .setting-field input[type="number"]::-webkit-inner-spin-button,
+    .setting-field input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .setting-field input[type="number"]:focus {
+      outline: none;
+      border-color: var(--focus-clr);
+    }
+
+    /* ── Today's sessions ── */
+    .history-section {
+      width: 100%;
+      max-width: 520px;
+      margin-top: 2rem;
+    }
+    .history-header {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .history-count {
+      font-size: 0.65rem;
+      color: var(--focus-clr);
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.55rem 0.85rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.78rem;
+      color: var(--text);
+      animation: slide-in 0.25s ease;
+    }
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .history-item .check {
+      color: var(--focus-clr);
+      font-size: 0.9rem;
+    }
+    .history-item .duration { font-weight: 500; }
+    .history-item .time {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+    .history-empty {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding: 0.75rem 0;
+      text-align: center;
+    }
+
+    /* ── Done overlay ── */
+    .done-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: var(--flash-clr, var(--focus-clr));
+      opacity: 0;
+      z-index: 999;
+    }
+    .done-flash.animate {
+      animation: flash 0.55s ease;
+    }
+    @keyframes flash {
+      0%   { opacity: 0; }
+      20%  { opacity: 0.12; }
+      100% { opacity: 0; }
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 400px) {
+      body { padding: 1.25rem 0.75rem 3rem; }
+      .timer-card { padding: 2rem 1.25rem 1.5rem; }
+      .controls { gap: 0.5rem; }
+      .btn { padding: 0.6rem 1rem; font-size: 0.73rem; }
+      .btn.primary { min-width: 90px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="done-flash" id="doneFlash"></div>
+
+  <header>
+    <h1>pomo</h1>
+    <span>— focus timer</span>
+  </header>
+
+  <div class="mode-tabs" role="tablist" aria-label="Timer mode">
+    <button class="mode-tab active" data-mode="focus" role="tab" aria-selected="true" id="tab-focus">Focus</button>
+    <button class="mode-tab"        data-mode="break" role="tab" aria-selected="false" id="tab-break">Break</button>
+  </div>
+
+  <div class="timer-card" id="timerCard" aria-live="polite" aria-atomic="true">
+    <div class="countdown" id="countdown" aria-label="Time remaining">25:00</div>
+    <div class="session-label" id="sessionLabel">Focus session</div>
+
+    <div class="controls">
+      <button class="btn primary" id="startPauseBtn" aria-label="Start timer">Start</button>
+      <button class="btn danger"  id="resetBtn"      aria-label="Reset timer">Reset</button>
+    </div>
+
+    <div class="settings">
+      <div class="setting-field">
+        <label for="focusInput">Focus (min)</label>
+        <input type="number" id="focusInput" value="25" min="1" max="99" aria-label="Focus duration in minutes" />
+      </div>
+      <div class="setting-field">
+        <label for="breakInput">Break (min)</label>
+        <input type="number" id="breakInput" value="5" min="1" max="99" aria-label="Break duration in minutes" />
+      </div>
+    </div>
+  </div>
+
+  <section class="history-section" aria-label="Today's completed sessions">
+    <div class="history-header">
+      <span>Today's Sessions</span>
+      <span class="history-count" id="historyCount"></span>
+    </div>
+    <div class="history-list" id="historyList" role="list"></div>
+  </section>
+
+  <script>
+  (() => {
+    // ── State ──────────────────────────────────────────────────────────
+    const STORAGE_KEY = 'pomo_history_v1';
+
+    let focusMins = 25;
+    let breakMins = 5;
+    let mode      = 'focus';   // 'focus' | 'break'
+    let status    = 'idle';    // 'idle' | 'running' | 'paused'
+    let remaining = focusMins * 60;
+    let totalSecs = focusMins * 60;
+    let ticker    = null;
+
+    // ── DOM refs ───────────────────────────────────────────────────────
+    const countdown     = document.getElementById('countdown');
+    const sessionLabel  = document.getElementById('sessionLabel');
+    const startPauseBtn = document.getElementById('startPauseBtn');
+    const resetBtn      = document.getElementById('resetBtn');
+    const focusInput    = document.getElementById('focusInput');
+    const breakInput    = document.getElementById('breakInput');
+    const timerCard     = document.getElementById('timerCard');
+    const historyList   = document.getElementById('historyList');
+    const historyCount  = document.getElementById('historyCount');
+    const doneFlash     = document.getElementById('doneFlash');
+    const modeTabs      = document.querySelectorAll('.mode-tab');
+
+    // ── Helpers ────────────────────────────────────────────────────────
+    const fmt = secs => {
+      const m = String(Math.floor(secs / 60)).padStart(2, '0');
+      const s = String(secs % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    };
+
+    const todayKey = () => new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+    function loadHistory() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return raw.date === todayKey() ? (raw.sessions || []) : [];
+      } catch { return []; }
+    }
+
+    function saveHistory(sessions) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: todayKey(), sessions }));
+    }
+
+    function addSession(durationSecs) {
+      const sessions = loadHistory();
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      sessions.unshift({ duration: fmt(durationSecs), time: timeStr });
+      saveHistory(sessions);
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const sessions = loadHistory();
+      historyList.innerHTML = '';
+      if (sessions.length === 0) {
+        historyList.innerHTML = '<p class="history-empty" role="listitem">No sessions yet — start your first one.</p>';
+        historyCount.textContent = '';
+        return;
+      }
+      historyCount.textContent = `${sessions.length} session${sessions.length !== 1 ? 's' : ''}`;
+      sessions.forEach(s => {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.setAttribute('role', 'listitem');
+        item.innerHTML = `
+          <span class="check" aria-hidden="true">✓</span>
+          <span class="duration">${s.duration} focus</span>
+          <span class="time">${s.time}</span>
+        `;
+        historyList.appendChild(item);
+      });
+    }
+
+    // ── Audio cue (Web Audio API — no file needed) ─────────────────────
+    function playDone(isBreak) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const notes = isBreak ? [440, 330] : [330, 440, 550];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const start = ctx.currentTime + i * 0.18;
+          gain.gain.setValueAtTime(0, start);
+          gain.gain.linearRampToValueAtTime(0.22, start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+          osc.start(start);
+          osc.stop(start + 0.4);
+        });
+      } catch (_) { /* silent fallback */ }
+    }
+
+    // ── UI update ──────────────────────────────────────────────────────
+    function updateDisplay() {
+      countdown.textContent = fmt(remaining);
+      document.title = `${fmt(remaining)} — ${mode === 'focus' ? 'Focus' : 'Break'} | pomo`;
+
+      const progress = remaining / totalSecs;
+      timerCard.style.setProperty('--progress', progress);
+
+      const isBreak = mode === 'break';
+      countdown.className   = `countdown${isBreak ? ' break-mode' : ''}`;
+      timerCard.className   = `timer-card${isBreak ? ' break-mode' : ''}${status === 'paused' ? ' paused' : ''}`;
+      startPauseBtn.className = `btn primary${isBreak ? ' break-mode' : ''}`;
+      sessionLabel.textContent = isBreak
+        ? (status === 'paused' ? 'Break — paused' : 'Break session')
+        : (status === 'paused' ? 'Focus — paused' : 'Focus session');
+
+      // tab indicators
+      modeTabs.forEach(t => {
+        const active = t.dataset.mode === mode;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active);
+      });
+
+      if (status === 'idle')    { startPauseBtn.textContent = 'Start';  startPauseBtn.setAttribute('aria-label', 'Start timer'); }
+      else if (status === 'running') { startPauseBtn.textContent = 'Pause'; startPauseBtn.setAttribute('aria-label', 'Pause timer'); }
+      else                      { startPauseBtn.textContent = 'Resume'; startPauseBtn.setAttribute('aria-label', 'Resume timer'); }
+    }
+
+    // ── Tick ───────────────────────────────────────────────────────────
+    function tick() {
+      remaining--;
+      updateDisplay();
+
+      if (remaining <= 0) {
+        clearInterval(ticker);
+        ticker = null;
+        onCycleEnd();
+      }
+    }
+
+    function onCycleEnd() {
+      playDone(mode === 'focus');
+
+      // Flash
+      doneFlash.style.setProperty('--flash-clr', mode === 'focus' ? 'var(--focus-clr)' : 'var(--break-clr)');
+      doneFlash.classList.remove('animate');
+      void doneFlash.offsetWidth; // reflow
+      doneFlash.classList.add('animate');
+
+      // Pulse countdown
+      countdown.classList.add('pulse');
+      setTimeout(() => countdown.classList.remove('pulse'), 400);
+
+      if (mode === 'focus') {
+        addSession(focusMins * 60);
+        mode = 'break';
+        remaining = totalSecs = breakMins * 60;
+      } else {
+        mode = 'focus';
+        remaining = totalSecs = focusMins * 60;
+      }
+
+      status = 'running';
+      ticker = setInterval(tick, 1000);
+      updateDisplay();
+    }
+
+    // ── Controls ───────────────────────────────────────────────────────
+    startPauseBtn.addEventListener('click', () => {
+      if (status === 'idle' || status === 'paused') {
+        status = 'running';
+        ticker = setInterval(tick, 1000);
+      } else {
+        status = 'paused';
+        clearInterval(ticker);
+        ticker = null;
+      }
+      updateDisplay();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      clearInterval(ticker);
+      ticker = null;
+      mode = 'focus';
+      status = 'idle';
+      focusMins = parseInt(focusInput.value) || 25;
+      breakMins = parseInt(breakInput.value) || 5;
+      remaining = totalSecs = focusMins * 60;
+      updateDisplay();
+    });
+
+    // Settings change resets timer if idle
+    [focusInput, breakInput].forEach(inp => {
+      inp.addEventListener('change', () => {
+        if (status !== 'idle') return; // don't reset mid-session
+        focusMins = parseInt(focusInput.value) || 25;
+        breakMins = parseInt(breakInput.value) || 5;
+        if (mode === 'focus') remaining = totalSecs = focusMins * 60;
+        else                  remaining = totalSecs = breakMins * 60;
+        updateDisplay();
+      });
+    });
+
+    // Manual mode tab switch (only when idle)
+    modeTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        if (status !== 'idle') return;
+        mode = tab.dataset.mode;
+        remaining = totalSecs = mode === 'focus' ? focusMins * 60 : breakMins * 60;
+        updateDisplay();
+      });
+    });
+
+    // Keyboard: Space = start/pause, R = reset
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space') { e.preventDefault(); startPauseBtn.click(); }
+      if (e.code === 'KeyR')  { resetBtn.click(); }
+    });
+
+    // ── Init ───────────────────────────────────────────────────────────
+    renderHistory();
+    updateDisplay();
+  })();
+  </script>
+</body>
+</html>
